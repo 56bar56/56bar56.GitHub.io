@@ -226,19 +226,71 @@ function status(){
  say(`אתם חונים ${m} דקות ב${a.where}. עד עכשיו ${shekel(cost(a))}.`);
 }
 
-function localParse(t){
- const s=t.trim();let intent="unknown";
- if(/(תעצור|עצור|סיים|תסיים|הפסק|תפסיק|כבה|תכבה|יצאתי)/.test(s))intent="stop";
- else if(/(כמה זמן|כמה עלה|סטטוס|מצב|כמה אני)/.test(s))intent="status";
- else if(/(תפעיל|הפעל|חונה|חניתי|חנה|חניה|פארק)/.test(s))intent="start";
- const city=CITIES.find(c=>c.a.some(a=>s.includes(a)));
- let street=null,number=null;
- const m=s.match(/(?:ברחוב|רחוב|ב)\s*([א-ת"'\-]+(?:\s[א-ת"'\-]+)?)\s+(\d+)/);
- if(m){street=m[1].replace(/^ב/,"");number=m[2]}
- const car=st.cars.find(c=>s.includes(c.nick)||s.replace(/-/g,"").includes(c.plate.replace(/-/g,"")));
- const mm=s.match(/(\d+)\s*(דקות|דק)/),hh=s.match(/(שעה|שעתיים|(\d+)\s*שעות)/);
- const minutes=mm?+mm[1]:hh?(hh[1]==="שעה"?60:hh[1]==="שעתיים"?120:+hh[2]*60):null;
- return{intent,city:city?city.n:null,street,number,car:car?car.nick:null,minutes};
+/* ---------- robust Hebrew command parser ---------- */
+const norm=s=>String(s||"").replace(/[״"׳'`]/g,"").replace(/[.,!?;:()\-–־]/g," ").replace(/יי/g,"י").replace(/וו/g,"ו").replace(/\s+/g," ").trim();
+const key=s=>norm(s).replace(/\s/g,"");
+const MORE_CITIES=["חולון","בני ברק","אשקלון","רחובות","בת ים","בית שמש","חדרה","מודיעין","נצרת","לוד","רמלה","ראש העין","הוד השרון","נס ציונה","קריית גת","קריית אתא","עפולה","אילת","נהריה","יבנה","אור יהודה","קריית מוצקין","קריית ביאליק","קריית ים","טבריה","צפת","דימונה","כרמיאל","קריית שמונה","קריית אונו","יהוד","גבעת שמואל","רמת השרון","כפר יונה","אור עקיבא","זכרון יעקב","מעלה אדומים","אריאל","נוף הגליל","עכו","טירת כרמל","שוהם","גדרה","אופקים","נתיבות","שדרות","קיסריה","פרדס חנה","באר יעקב","אלעד","ביתר עילית","מודיעין עילית","קריית מלאכי","מגדל העמק","יקנעם","בנימינה","גן יבנה","קדימה","אבן יהודה","תל מונד","כפר קאסם","טייבה","אום אל פחם","רהט","סח'נין","שפרעם","מזכרת בתיה","קריית עקרון","גני תקווה","סביון","כוכב יאיר","צור יגאל","אזור"];
+const CITY_ALIAS={"תל אביב":"תל אביב-יפו","תלאביב":"תל אביב-יפו","תא":"תל אביב-יפו","יפו":"תל אביב-יפו","ראשון":"ראשון לציון","ראשלצ":"ראשון לציון","פת":"פתח תקווה","פתח תקוה":"פתח תקווה","רג":"רמת גן","בש":"באר שבע","כפס":"כפר סבא","קרית גת":"קריית גת","קרית אתא":"קריית אתא","קרית אונו":"קריית אונו","קרית שמונה":"קריית שמונה","קרית ים":"קריית ים","קרית ביאליק":"קריית ביאליק","קרית מוצקין":"קריית מוצקין","קרית מלאכי":"קריית מלאכי","קרית עקרון":"קריית עקרון","ים":null,"מודיעין מכבים רעות":"מודיעין","נצרת עילית":"נוף הגליל"};
+const ALL_CITIES=[...CITIES.map(c=>c.n),...MORE_CITIES];
+const STREETS=["הרצל","ויצמן","רוטשילד","ז'בוטינסקי","בן גוריון","דיזנגוף","אבן גבירול","אלנבי","ביאליק","סוקולוב","בן יהודה","אחד העם","קפלן","ארלוזורוב","נורדאו","העצמאות","הנביאים","יפו","המלך ג'ורג'","קינג ג'ורג'","שינקין","בוגרשוב","פרישמן","גורדון","הירקון","רש\"י","הגפן","הזית","הדקל","התמר","הורד","הגליל","הנשיאים","הכרמל","העבודה","הבנים","רבי עקיבא","משה דיין","יגאל אלון","יצחק רבין","רבין","שדרות ירושלים","הרב קוק","הרמב\"ם","השלום","הרצוג","מוצקין","טשרניחובסקי","ברנר","גולומב","הס","אוסישקין","החשמונאים","המכבים","הפלמ\"ח","האלון","האורן","הברוש","השקד","הרימון","התאנה","ההגנה","המייסדים","הראשונים","וולפסון","לוינסקי","קרליבך","אבא הלל","מנחם בגין","בגין","דרך השלום","נחלת בנימין","בורוכוב","בלפור","בזל","ברל כצנלסון","כצנלסון","הנרקיס","הרקפת","הכלנית","היסמין","החרוב","האקליפטוס","הדר","הטייסים","הגבורה","הציונות","העליה","הגדוד העברי","שבזי","יהודה הלוי","לילינבלום","מזא\"ה","קיבוץ גלויות","שלמה המלך","דוד המלך","המלך דוד","שאול המלך","הנשיא","ירושלים","תל חי","טרומפלדור","מרכז","השוק","התחנה","הבריגדה","ששת הימים","האצ\"ל","הלח\"י","הגולן","הנגב","העמק","הבשור","אילת","רמב\"ן","רבי מאיר","הרב עוזיאל","ז'בוטינסקי","אחוזה","הדרור","השחר","הפרחים","הכרם","הגפנים","העצמאות","הגיבורים","ההסתדרות","מבצע קדש","שמואל הנגיד","נס ציונה","וייצמן","הבילויים","ביל\"ו","רחל המשוררת","קדושי השואה","סמילנסקי","מנדלי","מזרחי","פינסקר","שפירא","גרוזנברג","אהרונסון","הנדיב","המעפילים","הנוטרים","החלוצים","החלוץ"];
+const lev=(a,b)=>{const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]};
+const tol=n=>n<=5?0:n<=8?1:2;
+function fuzzy(w,list){const k=key(w);if(!k)return null;let best=null,bd=99;for(const x of list){const d=lev(k,key(x));if(d<bd){bd=d;best=x}if(!d)break}return bd<=tol(k.length)?{v:best,exact:bd===0}:null}
+function findCity(w){const k=key(w);if(!k)return null;for(const a in CITY_ALIAS)if(key(a)===k)return CITY_ALIAS[a];const f=fuzzy(w,ALL_CITIES);return f?f.v:null}
+const NOSTRIP=new Set(["בית","בני","ברק","בת","בן","בר","בזל","בגין","ביאליק","בלפור","ברנר","בורוכוב","בוגרשוב"]);
+const stripB=w=>!NOSTRIP.has(w)&&/^(וב|ב|ל)/.test(w)&&w.length>=3?w.replace(/^(וב|ב|ל)/,""):w;
+
+const START=["תפעיל","הפעל","להפעיל","תפעל","הפעלת","תדליק","הדלק","להדליק","תתחיל","התחל","להתחיל","תפתח","פתח","לפתוח","תשים","שים","תעשה","תכניס","תרשום","תזמין","חונה","חניתי","חנינו","תחנה","תחנו","פארק","סטארט","start","park","תריץ","תדלק","תפעילי","הפעילי"];
+const STOP=["תעצור","עצור","לעצור","תעצרי","תסיים","סיים","לסיים","סיימתי","תסגור","סגור","לסגור","תסגרי","תפסיק","הפסק","להפסיק","תכבה","כבה","לכבות","תבטל","בטל","לבטל","יצאתי","נסעתי","נוסע","יוצא","זז","זזתי","גמרתי","תגמור","תוריד","סטופ","stop","תנתק","נתק","די","מספיק","תסיימי","סגירת","עצירת","הפסקת","כיבוי","ביטול"];
+const STATUS=["כמה זמן","כמה עלה","כמה עולה","כמה זה עולה","כמה כסף","כמה אני משלם","כמה שילמתי","כמה יצא","סטטוס","מה המצב","מצב החניה","עד מתי","יש חניה","כמה דקות","כמה שעות","מה קורה עם החניה","איפה חניתי"];
+const FILL=new Set(["אני","נמצא","נמצאת","נמצאים","פה","כאן","ליד","רחוב","ברחוב","כתובת","בכתובת","שדרות","בשדרות","שד","עכשיו","ועכשיו","בבקשה","לי","את","של","על","עם","מספר","בית","עיר","בעיר","חניה","החניה","בחניה","לחניה","וחניה","גם","רגע","תודה","יאללה","אחי","בוא","ותפעיל","ב","ה","ו","ל","זה","לרכב","הרכב","רכב","שלי","אשתי","ואז","שם","אותי","אותה","היום","פעם","שעברה","שוב","איפה","אצל","באזור","אזור","מול","בצומת","צומת","פינת"]);
+const START_N=START.map(norm),STOP_N=STOP.map(norm);
+const isIntentWord=w=>{const b=w.replace(/^ו/,"");return START_N.includes(w)||STOP_N.includes(w)||START_N.includes(b)||STOP_N.includes(b)};
+const hasWord=(words,list)=>words.some(w=>list.includes(w)||list.includes(w.replace(/^ו|^ש/,"")));
+const hasPhrase=(t,list)=>list.some(p=>(" "+t+" ").includes(" "+norm(p)+" "));
+
+function localParse(text){
+ const t=norm(text),words=t.split(" ").filter(Boolean);
+ let intent="unknown";
+ if(hasPhrase(t,STATUS))intent="status";
+ else if(hasWord(words,STOP_N)||/(סגור|תסגור|עצור|תפסיק|סיים) (את )?(ה)?חניה/.test(t))intent="stop";
+ else if(hasWord(words,START_N)||/(^| )(ה)?חניה( |$)/.test(t))intent="start";
+
+ const skip=w=>FILL.has(w)||isIntentWord(w)||/^\d/.test(w);
+ // house number
+ let ni=words.findIndex(w=>/^\d{1,4}[א-ת]?$/.test(w));
+ if(ni>=0&&/^(דקות|דק|שעות|שעה)$/.test(words[ni+1]||""))ni=-1;
+ const number=ni>=0?words[ni]:null;
+ // city: 1–3 word windows, longest first; words after the number first; never the word right before it
+ let city=null,cityAt=-1,cityLen=0;
+ if(intent==="start"||intent==="unknown"){
+  const order=[...words.keys()];if(ni>=0)order.sort((a,b)=>(a>ni?0:1)-(b>ni?0:1));
+  for(let L=3;L>=1&&!city;L--)for(const i of order){
+   if(i+L>words.length)continue;if(ni>=0&&i<ni&&i+L>=ni)continue;
+   const win=words.slice(i,i+L);if(win.some(w=>skip(w)))continue;
+   let c=findCity(win.join(" "));
+   if(!c&&/^(וב|ב)/.test(win[0]))c=findCity([stripB(win[0]),...win.slice(1)].join(" "));
+   if(c){city=c;cityAt=i;cityLen=L;break}
+  }
+ }
+ // street: words just before the number (or before the city), stopping at fillers/city
+ let end=ni>=0?ni:(cityAt>0?cityAt:-1),street=null,rawStreet=null,fixed=false;
+ if(end>0){
+  const parts=[];
+  for(let i=end-1;i>=0&&parts.length<3;i--){const w=words[i];if(skip(w)||(i>=cityAt&&i<cityAt+cityLen))break;parts.unshift(w)}
+  if(parts.length){
+   rawStreet=parts.join(" ");
+   const cands=[];
+   for(let k=0;k<parts.length;k++){const p=parts.slice(k);cands.push(p.join(" "),[stripB(p[0]),...p.slice(1)].join(" "))}
+   for(const c of cands){const f=STREETS.find(x=>key(x)===key(c));if(f){street=f;break}}
+   if(!street){const p=parts.slice(-2);street=[stripB(p[0]),...p.slice(1)].join(" ");if(parts.length>2)street=stripB(parts[parts.length-1])}
+  }
+ }
+ const car=st.cars.find(c=>t.includes(norm(c.nick))||t.replace(/\s/g,"").includes(c.plate.replace(/\D/g,"")));
+ const mm=t.match(/(\d+) ?(דקות|דק)/),hh=t.match(/(חצי שעה|שעה וחצי|שעתים|(\d+) ?שעות|שעה)/);
+ const minutes=mm?+mm[1]:hh?({"חצי שעה":30,"שעה וחצי":90,"שעתים":120,"שעה":60}[hh[1]]||+hh[2]*60):null;
+ if(intent==="unknown"&&(city||street))intent="start";
+ return{intent,city,street,number,car:car?car.nick:null,minutes,fixed:fixed?rawStreet:null};
 }
 
 async function understand(text){
@@ -250,6 +302,8 @@ async function understand(text){
 - car: הכינוי או המספר של הרכב אם הוזכר, מתוך: ${st.cars.map(c=>c.nick+" ("+c.plate+")").join(", ")||"אין"}.
 - minutes: משך מבוקש בדקות אם נאמר.
 - "תפעיל חניה כאן" או "איפה שחניתי" = start בלי כתובת.
+- start כולל כל ניסוח נרדף: הפעל/תפעיל/תדליק/תתחיל/תפתח/שים/תרשום/חניתי/אני חונה ועוד. stop כולל: תעצור/סגור/תסגור/תפסיק/כבה/בטל/סיימתי/יצאתי/אני זז ועוד.
+- ב' בתחילת שם רחוב או עיר היא מילת יחס ("בהאצל" = רחוב האצ"ל). אל תשנה שם רחוב לרחוב אחר; רק הסר את ב'/ה' היחס כשצריך. "חנייה" = "חניה".
 - הטקסט הגיע מזיהוי דיבור ועלול להכיל שגיאות; תקן שמות רחובות וערים ידועים.
 חניה פעילה כרגע: ${st.active?st.active.where:"אין"}.
 הפקודה: """${text}"""`;
