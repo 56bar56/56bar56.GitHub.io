@@ -99,10 +99,35 @@ h2{font-size:20px;margin:28px 0 10px}
 .toast .acts button.warn{background:var(--coral);color:#fff;border:0}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}}
 .sim{display:grid;gap:8px}
+h1{cursor:default;user-select:none;-webkit-user-select:none}
+.adm{display:none}.isadm .adm{display:block}
+#repBtn{position:fixed;bottom:16px;left:16px;z-index:6;height:48px;padding:0 16px;border-radius:24px;border:0;background:var(--coral);color:#fff;font:700 15px Rubik;box-shadow:0 8px 20px rgba(0,0,0,.25);cursor:pointer;display:none}
+.isadm #repBtn{display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.stats div{background:var(--card);border-radius:12px;padding:10px}
+.stats .num{font-size:24px;font-weight:700}
+.stats label{display:block;color:var(--mut);font-size:13px}
+.log{list-style:none;margin:8px 0;padding:0;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.log li{padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
+.log li.bad{background:light-dark(#fff0ec,#3a1d1a)}
+.log .meta{font-size:12px}
+textarea{width:100%;min-height:80px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:16px Assistant;padding:10px}
+select{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:15px Assistant;padding:0 10px}
 </style>
 </head>
 <body>
 <div id="toasts" aria-live="assertive"></div>
+<button id="repBtn" aria-label="דווח טעות">דווח טעות</button>
+<div class="sheet" id="repSheet" role="dialog" aria-modal="true" aria-label="דיווח טעות">
+  <div class="panel">
+    <h2>דיווח טעות</h2>
+    <label class="meta" for="repWhich">על מה הדיווח?</label>
+    <select id="repWhich"></select>
+    <label class="meta" for="repNote" style="display:block;margin-top:10px">מה היה צריך לקרות?</label>
+    <textarea id="repNote" placeholder="לדוגמה: אמרתי האצל 37 והוא הבין הרצל / חניתי והוא לא שאל"></textarea>
+    <div class="field" style="margin-top:12px"><button class="go" id="repSave" style="flex:1">שמור דיווח</button><button class="icon" id="repClose" style="width:auto;padding:0 16px">ביטול</button></div>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div>
@@ -173,6 +198,18 @@ h2{font-size:20px;margin:28px 0 10px}
     <div class="pay" id="permStat"></div>
     <p class="meta" style="margin:10px 0 0">מקומות שלא שואלים בהם (בית, עבודה):</p>
     <ul class="cars" id="quiet"></ul>
+    <div class="adm">
+      <h2>אדמין: בדיקה בשטח</h2>
+      <div class="stats" id="aStats"></div>
+      <div class="field">
+        <button class="go" id="aCopy">העתק דוח</button>
+        <a class="go" id="aWa" href="#" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">שלח בוואטסאפ</a>
+        <button class="go" id="aFile">הורד קובץ</button>
+      </div>
+      <p class="meta" id="aMsg" style="margin:4px 0"></p>
+      <ul class="log" id="aLog"></ul>
+      <div class="field"><button class="icon" id="aClear" style="width:auto;padding:0 14px">נקה יומן</button><button class="icon" id="aOff" style="width:auto;padding:0 14px">צא ממצב אדמין</button></div>
+    </div>
     <h2>מצב הדגמה</h2>
     <p class="meta" style="margin:0 0 8px">מדמה נסיעה בלי לזוז מהכיסא, כדי להציג את המוצר.</p>
     <div class="sim">
@@ -207,7 +244,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 
-let st=Object.assign({cars:[{plate:"12-345-67",nick:"הרכב שלי"}],active:null,hist:[],last:null,speak:true,quiet:[],drive:false,pendingStop:null},load("parkol",{}));
+let st=Object.assign({cars:[{plate:"12-345-67",nick:"הרכב שלי"}],active:null,hist:[],last:null,speak:true,quiet:[],drive:false,pendingStop:null,admin:false,log:[]},load("parkol",{}));
 let dict=null,tts=null,ai=null,typedBase="",listening=false;
 
 const cityOf=s=>{if(!s)return null;const t=s.replace(/\s+/g," ").trim();for(const c of CITIES){if(c.n===t||c.a.some(a=>t.includes(a)))return c}return null};
@@ -376,11 +413,13 @@ async function handle(text){
  }
  if(st.pendingStop&&!st.active&&Date.now()-st.pendingStop.t<10*60000&&/^(כן|יאללה|סבבה|אוקיי|תפעיל|הפעל)( |$)/.test(nt)&&!/\d/.test(nt))return route("forgot-start","start");
  say("רגע…",null,true);
+ G.used=null;
  const c=await understand(text);
  if(c.intent==="stop")stopParking();
  else if(c.intent==="status")status();
  else if(c.intent==="start"||c.city||c.street)await startWithCheck(c);
  else say("לא הבנתי. נסו: \"אני בהרצל 10 חיפה, תפעיל חניה\" או \"תעצור\".");
+ logEv({type:"cmd",heard:text,parsed:{intent:c.intent,street:c.street,number:c.number,city:c.city,car:c.car},result:$("reply").textContent});
 }
 
 $("f").addEventListener("submit",e=>{e.preventDefault();handle($("q").value)});
@@ -474,11 +513,12 @@ async function startWithCheck(c){
  if(st.active||!st.cars.length)return startParking(c);
  const fix=await getFix();
  if(!c.city&&!c.street){
-  if(fix){const g=await reverse(fix);if(g&&g.city){c.city=g.city;c.street=g.street;c.number=g.number;return startParking(c,{lat:fix.lat,lon:fix.lon,note:"לפי ה-GPS ✓"})}}
+  if(fix){const g=await reverse(fix);G.used={fix,gps:g?addrStr(g):null};if(g&&g.city){c.city=g.city;c.street=g.street;c.number=g.number;return startParking(c,{lat:fix.lat,lon:fix.lon,note:"לפי ה-GPS ✓"})}}
   return startParking(c);
  }
  if(!fix)return startParking(c,{note:"ה-GPS כבוי, לא אימתתי את הכתובת"});
  const [gps,geo]=await Promise.all([reverse(fix),forward(c)]);
+ G.used={fix,gps:gps?addrStr(gps):null,geo};
  if(gps&&!c.city)c.city=gps.city;
  const v=verify(c,gps,geo,fix);
  if(v.ok)return startParking(c,{lat:fix.lat,lon:fix.lon,note:v.note});
@@ -533,9 +573,11 @@ function alertUser(tag,title,body,acts){
  toast({id:tag,title,body,sticky:true,acts:acts.map(x=>({l:x.l,k:x.k,f:()=>route(tag,x.a)}))});
  sysNotify(tag,title,body,acts.slice(0,2).map(x=>({action:x.a,title:x.l})));
  speakOut(title);
+ logEv({type:"alert",tag,result:title+" · "+body});
 }
 function route(tag,action){
  closeToasts(tag);clearSys(tag);
+ logEv({type:"answer",tag,action});
  if(tag==="forgot-stop"){
   if(action==="close")stopParking();
   else if(action==="still"){G.trip.snoozed=true;stopNag();say("בסדר, לא אציק בנסיעה הזאת.")}
@@ -655,7 +697,77 @@ $("simStart").addEventListener("click",()=>{closeSheet();quietStop();st.pendingS
 $("simStop").addEventListener("click",async()=>{closeSheet();if(!st.active)startParking({city:"נס ציונה",street:"האצ\"ל",number:"37"},{lat:SIM_BASE.lat,lon:SIM_BASE.lon,note:"הדגמה"});await sleep(1500);say("הדגמה: נוסעים מהחניה בלי לסגור אותה…",null,true);simRun(drive(7,15),{city:"נס ציונה",street:"ויצמן",number:"20"})});
 $("simWrong").addEventListener("click",async()=>{closeSheet();quietStop();const me={addr:{city:"נס ציונה",street:"הרצל",number:"12"},fix:{lat:SIM_BASE.lat,lon:SIM_BASE.lon,acc:10,t:Date.now(),wall:Date.now()}};G.sim=me;await handle("אני בהאצל 37 נס ציונה תפעיל חנייה");if(G.sim===me)G.sim=null});
 
-renderAll();renderDrive();
+/* ---------- admin: field-test log ---------- */
+const TAGN={"forgot-stop":"שכחת לסגור","forgot-start":"שכחת להפעיל","pending":"כתובת לא תואמת"};
+const ACTN={close:"סגר חניה",still:"עדיין חונה",start:"הפעיל",no:"לא חונה",quiet:"אל תשאל כאן",default:"פתח"};
+function logEv(e){
+ if(!st.admin)return;
+ const f=(G.used&&G.used.fix)||G.last;
+ e.id=Date.now()+"-"+Math.random().toString(36).slice(2,6);e.t=Date.now();
+ if(f)e.gps={lat:+f.lat.toFixed(5),lon:+f.lon.toFixed(5),acc:Math.round(f.acc||0),addr:G.used&&G.used.gps||null};
+ if(G.sim)e.sim=true;
+ st.log.unshift(e);if(st.log.length>300)st.log.length=300;save("parkol",st);renderAdmin();
+}
+const tm=t=>new Date(t).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+function evLine(e){
+ if(e.type==="cmd")return `אמרתי: "${e.heard}" → ${e.parsed.intent}${e.parsed.street?" · "+e.parsed.street+" "+(e.parsed.number||""):""}${e.parsed.city?" · "+e.parsed.city:""}`;
+ if(e.type==="alert")return `התראה: ${TAGN[e.tag]||e.tag}`;
+ if(e.type==="answer")return `תשובה ל"${TAGN[e.tag]||e.tag}": ${ACTN[e.action]||e.action}`;
+ if(e.type==="report")return "דיווח חופשי";
+ return e.type;
+}
+function stats(){
+ const L=st.log.filter(e=>!e.sim),cmd=L.filter(e=>e.type==="cmd"),bad=cmd.filter(e=>e.ok===false);
+ const ans=L.filter(e=>e.type==="answer");
+ const goodA=ans.filter(e=>(e.tag==="forgot-start"&&e.action==="start")||(e.tag==="forgot-stop"&&e.action==="close")).length;
+ const falseA=ans.filter(e=>["no","still","quiet"].includes(e.action)).length;
+ const alerts=L.filter(e=>e.type==="alert"&&e.tag!=="pending").length;
+ const badA=L.filter(e=>e.type==="alert"&&e.ok===false).length;
+ return{cmd:cmd.length,cmdOk:cmd.length-bad.length,alerts,goodA,falseA:falseA+badA,reports:L.filter(e=>e.ok===false).length};
+}
+const pct=(a,b)=>b?Math.round(a/b*100)+"%":"—";
+function reportText(){
+ const s=stats(),L=st.log.filter(e=>!e.sim);
+ const head=`דוח בדיקה – פארקול (${tm(Date.now())})\nפקודות קוליות: ${s.cmd}, הובנו נכון: ${s.cmdOk} (${pct(s.cmdOk,s.cmd)})\nהתראות: ${s.alerts}, נכונות: ${s.goodA}, מיותרות/שגויות: ${s.falseA}\nדיווחי טעות: ${s.reports}\n`;
+ const body=L.slice(0,80).map(e=>`${e.ok===false?"✗ ":""}${tm(e.t)} | ${evLine(e)}${e.gps?` | GPS ${e.gps.lat},${e.gps.lon} ±${e.gps.acc}מ׳${e.gps.addr?" ("+e.gps.addr+")":""}`:""}${e.note?` | הערה: ${e.note}`:""}`).join("\n");
+ return head+"\n"+body;
+}
+function renderAdmin(){
+ document.body.classList.toggle("isadm",!!st.admin);
+ if(!st.admin)return;
+ const s=stats();
+ $("aStats").innerHTML=[["פקודות שהובנו",pct(s.cmdOk,s.cmd)+` (${s.cmdOk}/${s.cmd})`],["התראות נכונות",`${s.goodA}/${s.alerts}`],["התראות מיותרות",String(s.falseA)],["דיווחי טעות",String(s.reports)]].map(([l,v])=>`<div><label>${esc(l)}</label><span class="num">${esc(v)}</span></div>`).join("");
+ $("aLog").innerHTML=st.log.length?st.log.slice(0,60).map(e=>`<li class="${e.ok===false?"bad":""}">${esc(evLine(e))}${e.note?`<br><b>הערה:</b> ${esc(e.note)}`:""}<br><span class="meta">${esc(tm(e.t))}${e.gps?` · GPS ±${e.gps.acc} מ׳`+(e.gps.addr?` · ${esc(e.gps.addr)}`:""):""}${e.sim?" · הדגמה":""}</span></li>`).join(""):'<li class="empty">היומן ריק. כל פקודה והתראה יירשמו כאן.</li>';
+ $("aWa").href="https://wa.me/?text="+encodeURIComponent(reportText().slice(0,3500));
+}
+/* hidden entry: tap the logo 5 times */
+let taps=0,tapT=0;
+document.querySelector("h1").addEventListener("click",()=>{
+ const n=Date.now();taps=n-tapT<1500?taps+1:1;tapT=n;
+ if(taps>=5){taps=0;st.admin=!st.admin;save("parkol",st);renderAdmin();toast({id:"adm",title:st.admin?"מצב אדמין הופעל":"מצב אדמין כובה",body:st.admin?"מעכשיו כל פקודה והתראה נרשמות. כפתור \"דווח טעות\" למטה.":"היומן נשמר."})}
+});
+$("aOff").addEventListener("click",()=>{st.admin=false;save("parkol",st);renderAdmin()});
+$("aClear").addEventListener("click",()=>{if($("aClear").dataset.sure){st.log=[];save("parkol",st);renderAdmin();$("aClear").textContent="נקה יומן";delete $("aClear").dataset.sure}else{$("aClear").dataset.sure=1;$("aClear").textContent="בטוח? לחץ שוב"}});
+$("aCopy").addEventListener("click",()=>{const t=reportText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$("aMsg").textContent="הדוח הועתק. אפשר להדביק אותו לי בצ'אט.").catch(()=>$("aMsg").textContent="ההעתקה נחסמה כאן. נסו \"שלח בוואטסאפ\".")});
+$("aFile").addEventListener("click",()=>{try{const b=new Blob([JSON.stringify(st.log,null,1)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="parkol-log-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();$("aMsg").textContent="הקובץ ירד."}catch(e){$("aMsg").textContent="הורדה לא נתמכת כאן."}});
+/* report an error */
+$("repBtn").addEventListener("click",()=>{
+ const L=st.log.filter(e=>e.type!=="answer").slice(0,10);
+ $("repWhich").innerHTML='<option value="">משהו אחר (לא ברשימה)</option>'+L.map((e,i)=>`<option value="${esc(e.id)}"${i===0?" selected":""}>${esc(tm(e.t).split(" ").pop()+" · "+evLine(e))}</option>`).join("");
+ $("repNote").value="";$("repSheet").classList.add("show");$("repNote").focus();
+});
+$("repClose").addEventListener("click",()=>$("repSheet").classList.remove("show"));
+$("repSheet").addEventListener("click",e=>{if(e.target.id==="repSheet")$("repSheet").classList.remove("show")});
+$("repSave").addEventListener("click",async()=>{
+ const id=$("repWhich").value,note=$("repNote").value.trim();
+ const ev=st.log.find(e=>e.id===id);
+ if(ev){ev.ok=false;ev.note=note}
+ else{G.used=null;const f=await getFix();if(f)G.last=f;logEv({type:"report",note});st.log[0].ok=false}
+ if(ev&&!ev.gps){const f=await getFix();if(f)ev.gps={lat:+f.lat.toFixed(5),lon:+f.lon.toFixed(5),acc:Math.round(f.acc||0),addr:null}}
+ save("parkol",st);renderAdmin();$("repSheet").classList.remove("show");
+ toast({id:"rep",title:"הדיווח נשמר",body:"תודה! הוא מופיע ביומן האדמין עם המיקום והזמן."});
+});
+renderAll();renderDrive();renderAdmin();
 try{if(st.drive&&navigator.permissions)navigator.permissions.query({name:"geolocation"}).then(r=>{if(r.state==="granted")driveOn(false);else{st.drive=false;renderDrive()}}).catch(()=>{});else if(st.drive){st.drive=false;renderDrive()}}catch(e){}
 try{const u=new URLSearchParams(location.search),n=u.get("n"),a=u.get("a");if(n){history.replaceState(null,"",location.pathname);setTimeout(()=>route(n,a||"default"),400)}}catch(e){}
 
