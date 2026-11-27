@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>פארקול – חניה בקול</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Assistant:wght@400;600;700&display=swap">
+<style>
+/* VOICE: quick, calm driver utility — one sentence, one tap.
+   IDEA: the blue-and-white curb of Israeli paid parking, turned into a ticket you talk to.
+   PICTURE: a big mic disc over a blue/white curb band; the live parking ticket below it.
+   COLOUR and TYPE: white ground, curb blue #1447e6 dominant, deep ink, coral accent for stop. Rubik + Assistant.
+   LAYOUT: one centred column, mic first, ticket, examples, history; settings in a sheet. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a1330);--ink:light-dark(#0c1530,#eef2ff);--mut:light-dark(#5a6482,#a7b1d6);
+--blue:#1447e6;--blue2:light-dark(#e8eeff,#16224d);--line:light-dark(#dde3f3,#26346a);
+--coral:#ff5a3c;--card:light-dark(#f6f8ff,#111c42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Assistant,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Rubik,Assistant,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:18px max(4vw,16px) 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:800;letter-spacing:-.5px}
+h1 span{color:var(--blue)}
+.sub{color:var(--mut);margin:4px 0 0;font-size:16px}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Assistant;cursor:pointer;display:grid;place-items:center}
+.stage{margin-top:22px;border-radius:24px;background:var(--blue2);overflow:hidden;position:relative}
+.curb{height:22px;background:repeating-linear-gradient(90deg,var(--blue) 0 46px,#fff 46px 92px);box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.micbox{display:grid;place-items:center;padding:34px 16px 20px;gap:14px}
+#mic{width:148px;height:148px;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,#4d76ff,var(--blue) 60%,#0b2fa6);color:#fff;box-shadow:0 14px 30px rgba(20,71,230,.35),inset 0 -6px 0 rgba(0,0,0,.18);display:grid;place-items:center;transition:transform .15s}
+#mic:active{transform:scale(.96)}
+#mic svg{width:58px;height:58px}
+#mic.on{background:radial-gradient(circle at 35% 30%,#ff8a70,var(--coral) 60%,#c7361c);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,90,60,.5)}100%{box-shadow:0 0 0 26px rgba(255,90,60,0)}}
+@media(prefers-reduced-motion:reduce){#mic.on{animation:none}}
+#hint{color:var(--mut);font-size:15px;text-align:center;min-height:1.5em;margin:0}
+form{display:flex;gap:8px;padding:0 16px 18px}
+#q{flex:1;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px Assistant;padding:0 14px}
+#q:focus,button:focus-visible,input:focus-visible{outline:3px solid #7fa0ff;outline-offset:2px}
+.go{height:52px;padding:0 18px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);font:700 16px Rubik;cursor:pointer}
+.reply{margin:16px 0 0;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:18px;display:none}
+.reply.show{display:block}
+.reply small{display:block;color:var(--mut);font-size:13px;margin-top:4px}
+.ticket{margin-top:18px;border-radius:20px;border:2px dashed var(--blue);padding:18px;display:none;position:relative;background:var(--bg)}
+.ticket.show{display:block}
+.trow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.tag{display:inline-block;background:var(--blue);color:#fff;border-radius:8px;padding:2px 10px;font:600 14px Assistant}
+.where{font:700 22px/1.2 Rubik;margin:8px 0 2px}
+.meta{color:var(--mut);font-size:15px}
+.big{display:flex;gap:22px;margin:14px 0 12px;flex-wrap:wrap}
+.big div{flex:1}
+.big .num{font-size:clamp(30px,8vw,42px);font-weight:700;line-height:1;white-space:nowrap;direction:ltr;text-align:right}
+.big label{color:var(--mut);font-size:14px}
+.stop{width:100%;height:52px;border:0;border-radius:14px;background:var(--coral);color:#fff;font:700 17px Rubik;cursor:pointer}
+h2{font-size:20px;margin:28px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:15px Assistant;cursor:pointer;text-align:right}
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.hist .p{white-space:nowrap;font-weight:700}
+.empty{color:var(--mut);font-size:15px}
+.note{color:var(--mut);font-size:13px;margin-top:26px;line-height:1.5}
+.sheet{position:fixed;inset:0;background:rgba(5,10,30,.5);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.show{display:flex}
+.panel{background:var(--bg);width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:20px max(4vw,16px) 26px;max-height:90vh;overflow:auto}
+.panel h2{margin-top:0}
+.field{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+.field input{flex:1 1 140px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:16px Assistant;padding:0 12px}
+.cars{list-style:none;padding:0;margin:8px 0}
+.cars li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.del{background:none;border:0;color:var(--coral);font:600 15px Assistant;cursor:pointer;min-height:44px}
+.pay{background:var(--card);border-radius:12px;padding:12px;font-size:15px;color:var(--mut)}
+.row2{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:15px}
+.row2 input{width:22px;height:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>פארק<span>ול</span></h1>
+      <p class="sub">תגידו איפה אתם, החניה מופעלת.</p>
+    </div>
+    <button class="icon" id="openSet" aria-label="הגדרות">⚙︎</button>
+  </header>
+
+  <section class="stage" aria-label="פקודה קולית">
+    <div class="curb"></div>
+    <div class="micbox">
+      <button id="mic" aria-label="דברו">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <p id="hint">לחצו ודברו: "אני בדיזנגוף 50 בתל אביב, תפעיל חניה"</p>
+    </div>
+    <form id="f">
+      <input id="q" autocomplete="off" placeholder="או כתבו כאן…" aria-label="פקודה">
+      <button class="go" type="submit">שלח</button>
+    </form>
+  </section>
+
+  <div class="reply" id="reply" role="status" aria-live="polite"></div>
+
+  <div class="ticket" id="ticket" aria-label="חניה פעילה">
+    <div class="trow">
+      <span class="tag">חניה פעילה</span>
+      <span class="meta" id="tCar"></span>
+    </div>
+    <div class="where" id="tWhere"></div>
+    <div class="meta" id="tZone"></div>
+    <div class="big">
+      <div><label>זמן</label><div class="num" id="tTime">00:00</div></div>
+      <div><label>עלות עד עכשיו</label><div class="num" id="tCost">₪0.00</div></div>
+    </div>
+    <button class="stop" id="stopBtn">סיים חניה</button>
+  </div>
+
+  <h2>נסו להגיד</h2>
+  <div class="chips" id="chips"></div>
+
+  <h2>היסטוריה</h2>
+  <ul class="hist" id="hist"></ul>
+
+  <p class="note">הדגמה בלבד: אין חיבור לרשויות ואין חיוב אמיתי. התעריפים והאזורים לדוגמה. "תפעיל חניה כאן" משתמש ב-GPS כשהדפדפן מאפשר. במוצר אמיתי התשלום יעבור דרך מפעיל חניה מורשה.<br><span id="capNote"></span></p>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="הגדרות">
+  <div class="panel">
+    <h2>הרכבים שלי</h2>
+    <ul class="cars" id="cars"></ul>
+    <div class="field">
+      <input id="plate" inputmode="numeric" placeholder="מספר רכב, לדוגמה 12-345-67">
+      <input id="nick" placeholder="כינוי, לדוגמה: הרכב של אשתי">
+      <button class="go" id="addCar">הוסף</button>
+    </div>
+    <h2>אמצעי תשלום</h2>
+    <div class="pay">כרטיס הדגמה •••• 4242. בהדגמה לא מתבצע חיוב.</div>
+    <label class="row2"><input type="checkbox" id="speakOn" checked> להקריא תשובות בקול</label>
+    <div class="field" style="margin-top:18px"><button class="go" id="closeSet" style="flex:1">סיום</button></div>
+  </div>
+</div>
+
+<script>
+{
+const CITIES=[
+ {n:"תל אביב-יפו",a:["תל אביב","תל-אביב","ת\"א","תא","יפו"],r:7.3},
+ {n:"ירושלים",a:["ירושלים","י-ם"],r:6.1},
+ {n:"חיפה",a:["חיפה"],r:5.4},
+ {n:"רמת גן",a:["רמת גן","רמת-גן","ר\"ג"],r:6.2},
+ {n:"גבעתיים",a:["גבעתיים"],r:5.9},
+ {n:"הרצליה",a:["הרצליה"],r:6.0},
+ {n:"ראשון לציון",a:["ראשון לציון","ראשון","ראשל\"צ"],r:5.6},
+ {n:"פתח תקווה",a:["פתח תקווה","פתח תקוה","פ\"ת"],r:5.5},
+ {n:"נתניה",a:["נתניה"],r:5.2},
+ {n:"כפר סבא",a:["כפר סבא","כפ\"ס"],r:5.0},
+ {n:"רעננה",a:["רעננה"],r:5.0},
+ {n:"באר שבע",a:["באר שבע","ב\"ש"],r:4.6},
+ {n:"אשדוד",a:["אשדוד"],r:4.8}
+];
+const EX=["אני בדיזנגוף 50 בתל אביב, תפעיל חניה","תפעיל חניה ביפו 12 ירושלים על הרכב של אשתי","כמה זמן אני כבר חונה?","תעצור את החניה","תפעיל חניה כאן"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+let st=load("parkol",{cars:[{plate:"12-345-67",nick:"הרכב שלי"}],active:null,hist:[],last:null,speak:true});
+let dict=null,tts=null,ai=null,typedBase="",listening=false;
+
+const cityOf=s=>{if(!s)return null;const t=s.replace(/\s+/g," ").trim();for(const c of CITIES){if(c.n===t||c.a.some(a=>t.includes(a)))return c}return null};
+const zoneOf=(city,street)=>{let h=0;for(const ch of (street||"")+city.n)h=(h*31+ch.charCodeAt(0))%97;return "אזור "+(1+h%9)};
+const fmtT=ms=>{const m=Math.floor(ms/60000),h=Math.floor(m/60);return String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+const cost=a=>Math.max(0,(Date.now()-a.start)/3600000*a.rate);
+const shekel=n=>"₪"+n.toFixed(2);
+const carFor=w=>{if(!w)return st.cars[0];const t=w.replace(/-/g,"");return st.cars.find(c=>c.plate.replace(/-/g,"")===t||w.includes(c.nick)||c.nick.includes(w))||st.cars[0]};
+
+function renderAll(){
+ $("chips").innerHTML=EX.map((e,i)=>`<button class="chip" data-i="${i}">${esc(e)}</button>`).join("");
+ $("cars").innerHTML=st.cars.length?st.cars.map((c,i)=>`<li><span><b>${esc(c.nick)}</b> · <span dir="ltr">${esc(c.plate)}</span></span><button class="del" data-d="${i}">הסר</button></li>`).join(""):'<li class="empty">אין רכבים עדיין</li>';
+ $("hist").innerHTML=st.hist.length?st.hist.slice(0,8).map(h=>`<li><span>${esc(h.where)}<br><span class="meta">${esc(h.when)} · ${esc(h.dur)}</span></span><span class="p">${esc(h.cost)}</span></li>`).join(""):'<li class="empty">עוד לא חניתם עם פארקול.</li>';
+ $("speakOn").checked=!!st.speak;
+ renderTicket();
+}
+function renderTicket(){
+ const a=st.active,t=$("ticket");
+ if(!a){t.classList.remove("show");return}
+ t.classList.add("show");
+ $("tWhere").textContent=a.where;
+ $("tZone").textContent=`${a.zone} · ${shekel(a.rate)} לשעה`;
+ $("tCar").textContent=`${a.nick} · ${a.plate}`;
+ $("tTime").textContent=fmtT(Date.now()-a.start);
+ $("tCost").textContent=shekel(cost(a));
+}
+setInterval(renderTicket,1000);
+
+function say(text,sub){
+ const r=$("reply");r.textContent=text;
+ if(sub){const s=document.createElement("small");s.textContent=sub;r.appendChild(s)}
+ r.classList.add("show");
+ if(tts&&st.speak){tts.speak(text).catch(()=>{})}
+}
+
+function startParking(cmd){
+ if(st.active)return say(`כבר יש חניה פעילה ב${st.active.where}. להגיד "תעצור" כדי לסיים.`);
+ if(!st.cars.length){openSheet();return say("קודם מוסיפים רכב אחד, ומשם הכול בקול.")}
+ let city=cityOf(cmd.city)||(cmd.city?{n:String(cmd.city),r:5.5}:null),street=cmd.street,num=cmd.number;
+ if(!city&&!street&&st.last){city=cityOf(st.last.city)||{n:st.last.city,r:5.5};street=st.last.street;num=st.last.number}
+ if(!city)return say("באיזו עיר אתם? לדוגמה: \"דיזנגוף 50 תל אביב\".");
+ const car=carFor(cmd.car);
+ const where=[street,num].filter(Boolean).join(" ")+(street?", ":"")+city.n;
+ st.active={where,city:city.n,zone:zoneOf(city,street),rate:city.r,start:Date.now(),plate:car.plate,nick:car.nick,limit:cmd.minutes||null};
+ st.last={city:city.n,street,number:num};
+ save("parkol",st);renderTicket();
+ say(`החניה הופעלה ב${where}, ${st.active.zone}, על ${car.nick}.`,cmd.minutes?`תזכורת אחרי ${cmd.minutes} דקות (בהדגמה).`:"");
+}
+function stopParking(){
+ const a=st.active;if(!a)return say("אין כרגע חניה פעילה.");
+ const c=cost(a),d=fmtT(Date.now()-a.start);
+ st.hist.unshift({where:a.where,when:new Date(a.start).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}),dur:d,cost:shekel(c)});
+ st.active=null;save("parkol",st);renderAll();
+ say(`החניה הסתיימה. ${d} שעות, ${shekel(c)}.`);
+}
+function status(){
+ const a=st.active;if(!a)return say("אין כרגע חניה פעילה.");
+ const m=Math.floor((Date.now()-a.start)/60000);
+ say(`אתם חונים ${m} דקות ב${a.where}. עד עכשיו ${shekel(cost(a))}.`);
+}
+
+function localParse(t){
+ const s=t.trim();let intent="unknown";
+ if(/(תעצור|עצור|סיים|תסיים|הפסק|תפסיק|כבה|תכבה|יצאתי)/.test(s))intent="stop";
+ else if(/(כמה זמן|כמה עלה|סטטוס|מצב|כמה אני)/.test(s))intent="status";
+ else if(/(תפעיל|הפעל|חונה|חניתי|חנה|חניה|פארק)/.test(s))intent="start";
+ const city=CITIES.find(c=>c.a.some(a=>s.includes(a)));
+ let street=null,number=null;
+ const m=s.match(/(?:ברחוב|רחוב|ב)\s*([א-ת"'\-]+(?:\s[א-ת"'\-]+)?)\s+(\d+)/);
+ if(m){street=m[1].replace(/^ב/,"");number=m[2]}
+ const car=st.cars.find(c=>s.includes(c.nick)||s.replace(/-/g,"").includes(c.plate.replace(/-/g,"")));
+ const mm=s.match(/(\d+)\s*(דקות|דק)/),hh=s.match(/(שעה|שעתיים|(\d+)\s*שעות)/);
+ const minutes=mm?+mm[1]:hh?(hh[1]==="שעה"?60:hh[1]==="שעתיים"?120:+hh[2]*60):null;
+ return{intent,city:city?city.n:null,street,number,car:car?car.nick:null,minutes};
+}
+
+async function understand(text){
+ if(!ai)return localParse(text);
+ const prompt=`אתה מפענח פקודות של עוזר חניה קולי בישראל (הדגמה). החזר JSON בלבד, בלי טקסט נוסף, במבנה:
+{"intent":"start|stop|status|unknown","city":string|null,"street":string|null,"number":string|null,"car":string|null,"minutes":number|null}
+- city: שם עיר תקני בעברית מתוך הרשימה: ${CITIES.map(c=>c.n).join(", ")}. אם העיר לא ברשימה, כתוב אותה כפי שנאמרה.
+- street: שם הרחוב בלבד, בלי "רחוב" ובלי ב' השימוש. number: מספר הבית.
+- car: הכינוי או המספר של הרכב אם הוזכר, מתוך: ${st.cars.map(c=>c.nick+" ("+c.plate+")").join(", ")||"אין"}.
+- minutes: משך מבוקש בדקות אם נאמר.
+- "תפעיל חניה כאן" או "איפה שחניתי" = start בלי כתובת.
+- הטקסט הגיע מזיהוי דיבור ועלול להכיל שגיאות; תקן שמות רחובות וערים ידועים.
+חניה פעילה כרגע: ${st.active?st.active.where:"אין"}.
+הפקודה: """${text}"""`;
+ try{
+  const v=await sample.json(prompt,{modelTier:"quick"});
+  if(v&&typeof v==="object"&&v.intent)return v;
+ }catch(e){if(e&&e.code==="not_granted")ai=null}
+ return localParse(text);
+}
+let sample=null;
+
+async function handle(text){
+ text=(text||"").trim();if(!text)return;
+ $("q").value="";$("hint").textContent=`"${text}"`;
+ say("רגע…");
+ const c=await understand(text);
+ if(c.intent==="stop")stopParking();
+ else if(c.intent==="status")status();
+ else if(c.intent==="start"){
+  if(!c.city&&!c.street){const g=await locate();if(g){c.city=g.city;c.street=g.street;c.number=g.number}}
+  startParking(c);
+ }
+ else if(c.city||c.street)startParking(c);
+ else say("לא הבנתי. נסו: \"אני בהרצל 10 חיפה, תפעיל חניה\" או \"תעצור\".");
+}
+
+$("f").addEventListener("submit",e=>{e.preventDefault();handle($("q").value)});
+$("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(b)handle(EX[+b.dataset.i])});
+$("stopBtn").addEventListener("click",stopParking);
+
+function setMic(on){listening=on;$("mic").classList.toggle("on",on);$("mic").setAttribute("aria-label",on?"עצור הקלטה":"דברו")}
+$("mic").addEventListener("click",()=>{
+ if(!dict){webSpeech();return}
+ if(listening){dict.stop().catch(()=>{});return}
+ typedBase="";$("q").value="";
+ dict.start().catch(err=>{setMic(false);const c=err&&err.code||"";
+  if(c==="not_granted")webSpeech("אין הרשאת מיקרופון כאן. פתחו את הקישור ב-Chrome ואשרו מיקרופון, או כתבו.");
+  else $("hint").textContent="לא הצלחתי להפעיל מיקרופון ("+c+"). לחצו שוב.";});
+});
+
+function locate(){
+ return new Promise(res=>{
+  if(!navigator.geolocation)return res(null);
+  const to=setTimeout(()=>res(null),9000);
+  try{navigator.geolocation.getCurrentPosition(async p=>{
+   try{
+    const u=`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=he&lat=${p.coords.latitude}&lon=${p.coords.longitude}`;
+    const j=await (await fetch(u)).json(),a=j.address||{};
+    clearTimeout(to);
+    res({city:a.city||a.town||a.village||null,street:a.road||null,number:a.house_number||null});
+   }catch(e){clearTimeout(to);res(null)}
+  },()=>{clearTimeout(to);res(null)},{enableHighAccuracy:true,timeout:8000})}catch(e){clearTimeout(to);res(null)}
+ });
+}
+let rec=null;
+function webSpeech(failMsg){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const fail=()=>{setMic(false);$("q").focus();$("hint").textContent=failMsg||"המיקרופון חסום בתוך אפליקציית Claude. פתחו את הקישור ב-Chrome, או כתבו כאן.";};
+ if(!SR)return fail();
+ if(rec){try{rec.stop()}catch(e){}return}
+ try{
+  rec=new SR();rec.lang="he-IL";rec.interimResults=true;rec.maxAlternatives=1;
+  let fin="";
+  rec.onresult=e=>{let tmp="";for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript+" ";else tmp+=r[0].transcript}$("q").value=(fin+tmp).trim()};
+  rec.onerror=()=>{rec=null;fail()};
+  rec.onend=()=>{const t=fin.trim();const ok=!!rec;rec=null;setMic(false);if(ok&&t)handle(t)};
+  rec.start();setMic(true);$("hint").textContent="מקשיב… לחצו שוב כשסיימתם.";
+ }catch(e){rec=null;fail()}
+}
+function openSheet(){$("sheet").classList.add("show");$("plate").focus()}
+$("openSet").addEventListener("click",openSheet);
+$("closeSet").addEventListener("click",()=>$("sheet").classList.remove("show"));
+$("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")$("sheet").classList.remove("show")});
+$("addCar").addEventListener("click",()=>{
+ const p=$("plate").value.trim(),n=$("nick").value.trim()||"רכב "+(st.cars.length+1);
+ if(!/^[\d\-\s]{5,12}$/.test(p)){$("plate").focus();return}
+ st.cars.push({plate:p.replace(/\s/g,""),nick:n});$("plate").value="";$("nick").value="";save("parkol",st);renderAll();
+});
+$("cars").addEventListener("click",e=>{const b=e.target.closest(".del");if(!b)return;st.cars.splice(+b.dataset.d,1);save("parkol",st);renderAll()});
+$("speakOn").addEventListener("change",e=>{st.speak=e.target.checked;save("parkol",st);if(!e.target.checked&&tts)tts.stop()});
+
+renderAll();
+
+if(window.claude&&claude.use){
+ claude.use("dictation").then(d=>{
+  if(!d)return;dict=d;
+  d.onPartial(({text})=>{$("q").value=(typedBase+" "+text).trim()});
+  d.onFinal(({text})=>{typedBase=(typedBase+" "+text).trim();$("q").value=typedBase});
+  d.onState(({state,reason})=>{
+   setMic(state==="listening");
+   if(state==="listening")$("hint").textContent="מקשיב… לחצו שוב כשסיימתם.";
+   else if(state==="idle"&&typedBase&&reason!=="hidden"){const t=typedBase;typedBase="";handle(t)}
+  });
+ }).catch(()=>{});
+ claude.use("sample").then(s=>{if(s){sample=s;ai=true;$("capNote").textContent="ההבנה של הפקודות נעשית על ידי Claude."}}).catch(()=>{});
+ claude.use("tts").then(t=>{if(t)tts=t}).catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
