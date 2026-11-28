@@ -99,6 +99,12 @@ h2{font-size:20px;margin:28px 0 10px}
 .toast .acts button.warn{background:var(--coral);color:#fff;border:0}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}}
 .sim{display:grid;gap:8px}
+.onb{margin-top:14px;padding:16px;border-radius:16px;background:var(--blue);color:#fff;display:none}
+.onb.show{display:block}
+.onb b{display:block;font:700 18px/1.3 Rubik}
+.onb p{margin:6px 0 12px;font-size:15px;opacity:.92}
+.onb .go{background:#fff;color:var(--blue)}
+.onb .icon{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
 h1{cursor:default;user-select:none;-webkit-user-select:none}
 .adm{display:none}.isadm .adm{display:block}
 #repBtn{position:fixed;bottom:16px;left:16px;z-index:6;height:48px;padding:0 16px;border-radius:24px;border:0;background:var(--coral);color:#fff;font:700 15px Rubik;box-shadow:0 8px 20px rgba(0,0,0,.25);cursor:pointer;display:none}
@@ -150,6 +156,12 @@ select{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);ba
       <button class="go" type="submit">שלח</button>
     </form>
   </section>
+
+  <div class="onb" id="onb">
+    <b>צעד אחד, ופארקול שומר עליך מדוחות</b>
+    <p>כדי לזהות מתי שכחת להפעיל או לסגור חניה, פארקול צריך גישה למיקום ולהתראות. המיקום משמש רק לזיהוי החניה.</p>
+    <div class="field"><button class="go" id="onbYes">אשר מיקום והתראות</button><button class="icon" id="onbLater" style="width:auto;padding:0 16px">אחר כך</button></div>
+  </div>
 
   <div class="drive" id="drive">
     <span class="dot"></span>
@@ -286,7 +298,37 @@ function say(text,sub,quiet){
  if(!quiet)speakOut(text);
 }
 
-function startParking(cmd,opts={}){
+/* ---------- parking provider ----------
+   The ONE place a licensed operator (e.g. Cello) plugs in.
+   Everything about zones, paid hours, rates and sessions goes through Provider.
+   To integrate: implement the same 3 methods against the operator's API and set Provider = OperatorProvider.
+   zoneAt(q)       q:{city,street,number,lat,lon,time} -> {status:"paid"|"free"|"forbidden"|"residents"|"unknown", city, zoneId, zoneName, rate, paidUntil, paidFrom, maxMinutes, source}
+   startSession(s) s:{zoneId,plate,lat,lon}             -> {ok, sessionId}
+   stopSession(s)  s:{sessionId}                         -> {ok, total}
+*/
+// Demo rules only (sample hours, not real municipal data). day 0=Sunday … 6=Saturday, [fromHour,toHour)
+const DEFAULT_RULES={paid:{0:[[8,19]],1:[[8,19]],2:[[8,19]],3:[[8,19]],4:[[8,19]],5:[[8,13]],6:[]}};
+const CITY_RULES={}; // per-city overrides would come from the operator
+function paidWindow(rules,d){
+ const day=d.getDay(),h=d.getHours()+d.getMinutes()/60,list=rules.paid[day]||[];
+ const w=list.find(([a,b])=>h>=a&&h<b);if(w)return{paid:true,until:w[1]};
+ const nx=list.find(([a])=>h<a);return{paid:false,from:nx?nx[0]:null};
+}
+const fmtH=x=>String(Math.floor(x)).padStart(2,"0")+":"+String(Math.round((x%1)*60)).padStart(2,"0");
+const DemoProvider={
+ id:"demo",label:"נתוני ההדגמה",
+ async zoneAt(q){
+  const known=cityOf(q.city)||(findCity(q.city)?{n:findCity(q.city),r:5.5}:null);
+  if(!known)return{status:"unknown",city:q.city||null,zoneName:"אזור לא ידוע",rate:5.5,source:"demo"};
+  const w=paidWindow(CITY_RULES[known.n]||DEFAULT_RULES,q.time||new Date());
+  return{status:w.paid?"paid":"free",city:known.n,zoneId:zoneOf(known,q.street),zoneName:zoneOf(known,q.street),rate:known.r,paidUntil:w.until??null,paidFrom:w.from??null,maxMinutes:null,source:"demo"};
+ },
+ async startSession(s){return{ok:true,sessionId:"demo-"+Date.now()}},
+ async stopSession(s){return{ok:true}}
+};
+let Provider=DemoProvider;
+
+async function startParking(cmd,opts={}){
  if(st.active)return say(`כבר יש חניה פעילה ב${st.active.where}. להגיד "תעצור" כדי לסיים.`);
  if(!st.cars.length){openSheet();return say("קודם מוסיפים רכב אחד, ומשם הכול בקול.")}
  let city=cityOf(cmd.city)||(cmd.city?{n:String(cmd.city),r:5.5}:null),street=cmd.street,num=cmd.number;
@@ -294,15 +336,23 @@ function startParking(cmd,opts={}){
  if(!city)return say("באיזו עיר אתם? לדוגמה: \"דיזנגוף 50 תל אביב\".");
  const car=carFor(cmd.car);
  const where=[street,num].filter(Boolean).join(" ")+(street?", ":"")+city.n;
- st.active={where,city:city.n,zone:zoneOf(city,street),rate:city.r,start:Date.now(),plate:car.plate,nick:car.nick,limit:cmd.minutes||null,lat:opts.lat??null,lon:opts.lon??null};
+ let z;try{z=await Provider.zoneAt({city:city.n,street,number:num,lat:opts.lat,lon:opts.lon,time:new Date()})}catch(e){z={status:"unknown",zoneName:zoneOf(city,street),rate:city.r}}
+ if(z.status==="forbidden")return say("אסור לחנות כאן לפי נתוני המפעיל. לא הופעלה חניה.");
+ let sess;try{sess=await Provider.startSession({zoneId:z.zoneId,plate:car.plate,lat:opts.lat,lon:opts.lon})}catch(e){sess={ok:false}}
+ if(!sess||!sess.ok)return say("המפעיל לא אישר את החניה. נסו שוב.");
+ if(st.active)return;
+ const free=z.status==="free";
+ st.active={where,city:city.n,zone:z.zoneName||zoneOf(city,street),rate:free?0:(z.rate??city.r),start:Date.now(),plate:car.plate,nick:car.nick,limit:cmd.minutes||null,lat:opts.lat??null,lon:opts.lon??null,sessionId:sess.sessionId,source:z.source||Provider.id};
  st.last={city:city.n,street,number:num};st.pendingStop=null;
  G.trip.snoozed=false;G.askedStop=true;stopNag();closeToasts("forgot-start");clearSys("forgot-start");
  save("parkol",st);renderTicket();
- say(`החניה הופעלה ב${where}, ${st.active.zone}, על ${car.nick}.`,[opts.note,cmd.minutes?`תזכורת אחרי ${cmd.minutes} דקות (בהדגמה).`:""].filter(Boolean).join(" · "));
+ const freeNote=free?`לפי ${Provider.label} החניה כאן כרגע בחינם`+(z.paidFrom!=null?`, התשלום מתחיל ב-${fmtH(z.paidFrom)}`:"")+".":"";
+ say(`החניה הופעלה ב${where}, ${st.active.zone}, על ${car.nick}.`,[opts.note,freeNote,cmd.minutes?`תזכורת אחרי ${cmd.minutes} דקות (בהדגמה).`:""].filter(Boolean).join(" · "));
 }
 function stopParking(){
  const a=st.active;if(!a)return say("אין כרגע חניה פעילה.");
  const c=cost(a),d=fmtT(Date.now()-a.start);
+ try{Provider.stopSession({sessionId:a.sessionId}).catch(()=>{})}catch(e){}
  st.hist.unshift({where:a.where,when:new Date(a.start).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}),dur:d,cost:shekel(c)});
  st.active=null;stopNag();closeToasts("forgot-stop");clearSys("forgot-stop");save("parkol",st);renderAll();
  say(`החניה הסתיימה. ${d} שעות, ${shekel(c)}.`);
@@ -604,16 +654,16 @@ function startNag(){
 function stopNag(){if(G.nag)clearInterval(G.nag);G.nag=null;G.nagN=0}
 
 /* 3. forgot to start: only when it is really needed */
-function paidNow(d=new Date()){const day=d.getDay(),h=d.getHours()+d.getMinutes()/60;if(day===6)return false;if(day===5)return h>=8&&h<13;return h>=8&&h<19}
 async function onStopped(anchor,force){
  if(st.active)return;
- if(!force&&!paidNow())return;
  if(st.quiet.some(q=>dist(q,anchor)<CFG.QUIET_M))return;
  const g=await reverse(anchor);
  if(!g||!g.city||!g.street)return;
- const city=findCity(g.city);if(!city)return;
- if(st.active)return;
- st.pendingStop={city,street:g.street,number:g.number,lat:anchor.lat,lon:anchor.lon,t:Date.now()};save("parkol",st);
+ let z;try{z=await Provider.zoneAt({...g,lat:anchor.lat,lon:anchor.lon,time:new Date()})}catch(e){return}
+ if(st.active||!z||z.status==="unknown")return;
+ if(z.status==="forbidden"){alertUser("no-parking","אסור לחנות כאן!",`לפי נתוני המפעיל, ב${addrStr(g)} החניה אסורה. כדאי להזיז את הרכב.`,[{a:"ok",l:"הבנתי",k:"warn"}]);return}
+ if(!force&&z.status!=="paid")return;
+ st.pendingStop={city:z.city,street:g.street,number:g.number,lat:anchor.lat,lon:anchor.lon,t:Date.now()};save("parkol",st);
  showForgotStart(st.pendingStop);
 }
 function showForgotStart(p){
@@ -649,6 +699,7 @@ function showDrive(v,f){
  $("dStat").textContent=`GPS פעיל · דיוק ${Math.round(f.acc)} מ׳ · ${Math.round(v*3.6)} קמ"ש · ${G.driveN>=2?"בנסיעה":"עומד"}`+(G.sim?" (הדגמה)":"");
 }
 function renderDrive(){
+ try{renderOnb()}catch(e){}
  $("drive").classList.toggle("on",!!st.drive);
  $("dTitle").textContent=st.drive?"מצב נהיגה פעיל":"מצב נהיגה כבוי";
  $("dTog").textContent=st.drive?"כבה":"הפעל";
@@ -767,7 +818,10 @@ $("repSave").addEventListener("click",async()=>{
  save("parkol",st);renderAdmin();$("repSheet").classList.remove("show");
  toast({id:"rep",title:"הדיווח נשמר",body:"תודה! הוא מופיע ביומן האדמין עם המיקום והזמן."});
 });
-renderAll();renderDrive();renderAdmin();
+function renderOnb(){$("onb").classList.toggle("show",!st.onb&&!st.drive)}
+$("onbYes").addEventListener("click",()=>{st.onb=true;save("parkol",st);driveOn(true);renderOnb()});
+$("onbLater").addEventListener("click",()=>{st.onb=true;save("parkol",st);renderOnb()});
+renderAll();renderDrive();renderAdmin();renderOnb();
 try{if(st.drive&&navigator.permissions)navigator.permissions.query({name:"geolocation"}).then(r=>{if(r.state==="granted")driveOn(false);else{st.drive=false;renderDrive()}}).catch(()=>{});else if(st.drive){st.drive=false;renderDrive()}}catch(e){}
 try{const u=new URLSearchParams(location.search),n=u.get("n"),a=u.get("a");if(n){history.replaceState(null,"",location.pathname);setTimeout(()=>route(n,a||"default"),400)}}catch(e){}
 
