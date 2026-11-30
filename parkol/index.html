@@ -130,7 +130,7 @@ select{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);ba
     <label class="meta" for="repWhich">על מה הדיווח?</label>
     <select id="repWhich"></select>
     <label class="meta" for="repNote" style="display:block;margin-top:10px">מה היה צריך לקרות?</label>
-    <textarea id="repNote" placeholder="לדוגמה: אמרתי האצל 37 והוא הבין הרצל / חניתי והוא לא שאל"></textarea>
+    <textarea id="repNote" placeholder="לדוגמה: אמרתי דיזנגוף 50 והוא הבין משהו אחר / חניתי והוא לא שאל"></textarea>
     <div class="field" style="margin-top:12px"><button class="go" id="repSave" style="flex:1">שמור דיווח</button><button class="icon" id="repClose" style="width:auto;padding:0 16px">ביטול</button></div>
   </div>
 </div>
@@ -440,7 +440,7 @@ async function understand(text){
 - minutes: משך מבוקש בדקות אם נאמר.
 - "תפעיל חניה כאן" או "איפה שחניתי" = start בלי כתובת.
 - start כולל כל ניסוח נרדף: הפעל/תפעיל/תדליק/תתחיל/תפתח/שים/תרשום/חניתי/אני חונה ועוד. stop כולל: תעצור/סגור/תסגור/תפסיק/כבה/בטל/סיימתי/יצאתי/אני זז ועוד.
-- ב' בתחילת שם רחוב או עיר היא מילת יחס ("בהאצל" = רחוב האצ"ל). אל תשנה שם רחוב לרחוב אחר; רק הסר את ב'/ה' היחס כשצריך. "חנייה" = "חניה".
+- ב' בתחילת שם רחוב או עיר היא מילת יחס ("בדיזנגוף" = רחוב דיזנגוף). אל תשנה שם רחוב לרחוב אחר; רק הסר את ב'/ה' היחס כשצריך. "חנייה" = "חניה".
 - הטקסט הגיע מזיהוי דיבור ועלול להכיל שגיאות; תקן שמות רחובות וערים ידועים.
 חניה פעילה כרגע: ${st.active?st.active.where:"אין"}.
 הפקודה: """${text}"""`;
@@ -732,7 +732,7 @@ function driveOff(){
 $("dTog").addEventListener("click",()=>st.drive?driveOff():driveOn(true));
 
 /* demo simulator */
-const SIM_BASE={lat:31.9305,lon:34.7998};
+const SIM_BASE={lat:32.0754,lon:34.7749};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function simRun(steps,addr){
  const me={addr};G.sim=me;G.last=null;G.driveN=0;G.anchor=null;G.askedStop=false;G.lastDriveAt=0;
@@ -744,9 +744,9 @@ const drive=(n,v)=>Array.from({length:n},()=>({dt:10,dn:v*10,v}));
 const park=n=>Array.from({length:n},()=>({dt:10,dn:0,v:0}));
 const closeSheet=()=>$("sheet").classList.remove("show");
 const quietStop=()=>{if(st.active){st.active=null;stopNag();save("parkol",st);renderAll()}};
-$("simStart").addEventListener("click",()=>{closeSheet();quietStop();st.pendingStop=null;say("הדגמה: נוסעים ועוצרים בהאצ\"ל 37 בנס ציונה, בלי להפעיל חניה…",null,true);simRun([...drive(5,12),...park(11)],{city:"נס ציונה",street:"האצ\"ל",number:"37"})});
-$("simStop").addEventListener("click",async()=>{closeSheet();if(!st.active)startParking({city:"נס ציונה",street:"האצ\"ל",number:"37"},{lat:SIM_BASE.lat,lon:SIM_BASE.lon,note:"הדגמה"});await sleep(1500);say("הדגמה: נוסעים מהחניה בלי לסגור אותה…",null,true);simRun(drive(7,15),{city:"נס ציונה",street:"ויצמן",number:"20"})});
-$("simWrong").addEventListener("click",async()=>{closeSheet();quietStop();const me={addr:{city:"נס ציונה",street:"הרצל",number:"12"},fix:{lat:SIM_BASE.lat,lon:SIM_BASE.lon,acc:10,t:Date.now(),wall:Date.now()}};G.sim=me;await handle("אני בהאצל 37 נס ציונה תפעיל חנייה");if(G.sim===me)G.sim=null});
+$("simStart").addEventListener("click",()=>{closeSheet();quietStop();st.pendingStop=null;say("הדגמה: נוסעים ועוצרים בדיזנגוף 50 בתל אביב, בלי להפעיל חניה…",null,true);simRun([...drive(5,12),...park(11)],{city:"תל אביב-יפו",street:"דיזנגוף",number:"50"})});
+$("simStop").addEventListener("click",async()=>{closeSheet();if(!st.active)startParking({city:"תל אביב-יפו",street:"דיזנגוף",number:"50"},{lat:SIM_BASE.lat,lon:SIM_BASE.lon,note:"הדגמה"});await sleep(1500);say("הדגמה: נוסעים מהחניה בלי לסגור אותה…",null,true);simRun(drive(7,15),{city:"תל אביב-יפו",street:"אבן גבירול",number:"69"})});
+$("simWrong").addEventListener("click",async()=>{closeSheet();quietStop();const me={addr:{city:"תל אביב-יפו",street:"אבן גבירול",number:"69"},fix:{lat:SIM_BASE.lat,lon:SIM_BASE.lon,acc:10,t:Date.now(),wall:Date.now()}};G.sim=me;await handle("אני בדיזנגוף 50 תל אביב תפעיל חנייה");if(G.sim===me)G.sim=null});
 
 /* ---------- admin: field-test log ---------- */
 const TAGN={"forgot-stop":"שכחת לסגור","forgot-start":"שכחת להפעיל","pending":"כתובת לא תואמת"};
